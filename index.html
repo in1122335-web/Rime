@@ -169,11 +169,12 @@
 
       <div class="actions">
         <button type="button" id="cancelUpload">ยกเลิก</button>
-        <button type="submit" class="primary">อัปโหลด</button>
+        <button type="submit" class="primary" id="submitBtn">อัปโหลด</button>
       </div>
     </form>
   </dialog>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script>
     const dialog = document.getElementById('uploadDialog');
     const form = document.getElementById('uploadForm');
@@ -206,15 +207,68 @@
       fileSize.textContent = (f.size / (1024 * 1024)).toFixed(1) + ' MB';
     });
 
-    form.addEventListener('submit', (e) => {
+    // ===== ตั้งค่า Supabase (ใส่ค่าของโปรเจกต์ตัวเอง) =====
+    const SUPABASE_URL = 'https://udzopryuckbcnttuaebn.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_QyKCzk7V1hnBbh3UN0rNow_blw8w-io'; // publishable key
+    const BUCKET = 'videos';
+    const TABLE = 'videos';
+    const MAX_MB = 50;   // เพดานของแพ็กเกจฟรี ปรับตามแพ็กเกจที่ใช้
+    // ====================================================
+
+    const configured = !SUPABASE_URL.startsWith('YOUR_') && !SUPABASE_ANON_KEY.startsWith('YOUR_');
+    const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+    const submitBtn = document.getElementById('submitBtn');
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = fileInput.files[0];
       const title = document.getElementById('clipTitle').value.trim();
-      if (!f) { statusEl.textContent = 'กรุณาเลือกไฟล์วิดีโอ'; return; }
-      if (!title) { statusEl.textContent = 'กรุณาใส่ชื่อคลิป'; return; }
+      const desc = document.getElementById('clipDesc').value.trim();
 
-      // TODO: ส่งไฟล์ไปเก็บที่ระบบหลังบ้าน (ยังไม่ได้เชื่อมต่อ)
-      statusEl.textContent = 'ยังไม่ได้เชื่อมต่อระบบเก็บไฟล์ ตอนนี้เป็นเพียงหน้าตาของฟอร์ม';
+      if (!f) { statusEl.textContent = 'กรุณาเลือกไฟล์วิดีโอ'; return; }
+      if (!f.type.startsWith('video/')) { statusEl.textContent = 'ไฟล์ที่เลือกไม่ใช่วิดีโอ'; return; }
+      if (!title) { statusEl.textContent = 'กรุณาใส่ชื่อคลิป'; return; }
+      if (f.size > MAX_MB * 1024 * 1024) {
+        statusEl.textContent = 'ไฟล์ใหญ่เกิน ' + MAX_MB + ' MB';
+        return;
+      }
+      if (!sb) { statusEl.textContent = 'ยังไม่ได้ใส่ URL และ anon key ของ Supabase ในโค้ด'; return; }
+
+      submitBtn.disabled = true;
+      statusEl.textContent = 'กำลังอัปโหลด กรุณารอสักครู่...';
+
+      // ตั้งชื่อไฟล์ใหม่เป็นตัวอักษรอังกฤษ/ตัวเลข กันปัญหาชื่อไฟล์ภาษาไทยหรืออักขระพิเศษ
+      const ext = (f.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const path = Date.now() + '-' + crypto.randomUUID() + '.' + (ext || 'mp4');
+
+      try {
+        // 1) อัปโหลดไฟล์ไป Storage
+        const up = await sb.storage.from(BUCKET).upload(path, f, {
+          contentType: f.type,
+          upsert: false
+        });
+        if (up.error) throw up.error;
+
+        // 2) บันทึกชื่อ คำอธิบาย และที่อยู่ไฟล์ลงตาราง
+        const ins = await sb.from(TABLE).insert({
+          title: title,
+          description: desc || null,
+          video_path: path
+        });
+        if (ins.error) {
+          // ถ้าบันทึกตารางไม่สำเร็จ ลบไฟล์ที่เพิ่งอัปทิ้ง ไม่ให้ค้างเป็นขยะ
+          await sb.storage.from(BUCKET).remove([path]);
+          throw ins.error;
+        }
+
+        statusEl.textContent = 'อัปโหลดสำเร็จ';
+        setTimeout(() => dialog.close(), 1200);
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'อัปโหลดไม่สำเร็จ: ' + (err.message || 'เกิดข้อผิดพลาด');
+      } finally {
+        submitBtn.disabled = false;
+      }
     });
   </script>
 </body>
