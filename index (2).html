@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rime</title>
+  <style>
+    :root {
+      --bg: #f0f0f0;
+      --header: #ffffff;
+      --text: #111111;
+      --card: #ffffff;
+      --field: #f0f0f0;
+      --border: #cfcfcf;
+      --muted: #666666;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e0e0e;
+        --header: #0e0e0e;
+        --text: #f2f2f2;
+        --card: #1c1c1c;
+        --field: #0e0e0e;
+        --border: #3a3a3a;
+        --muted: #9a9a9a;
+      }
+    }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Noto Sans Thai", sans-serif;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      height: 10vh;
+      background: var(--header);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: transparent;
+      color: var(--text);
+      text-decoration: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .brand img { height: 6vh; width: auto; display: block; }
+    .brand span { font-size: 28px; font-weight: 700; letter-spacing: 0.5px; }
+
+    .add-btn {
+      margin-left: auto;
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .add-btn svg { width: 100%; height: 100%; display: block; }
+
+    dialog {
+      width: min(92vw, 460px);
+      padding: 20px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+    }
+    dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    .dlg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .dlg-head h2 { margin: 0; font-size: 20px; }
+    .close-btn {
+      background: none; border: none; color: var(--text);
+      font-size: 28px; line-height: 1; cursor: pointer; padding: 0 4px;
+    }
+    label.field-label { display: block; font-size: 14px; margin: 14px 0 6px; color: var(--muted); }
+    .file-drop {
+      display: block;
+      padding: 22px 12px;
+      text-align: center;
+      background: var(--field);
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      word-break: break-all;
+    }
+    .file-drop small { display: block; margin-top: 4px; color: var(--muted); }
+    .file-drop input { display: none; }
+    input[type="text"], textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 12px;
+      font: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--field);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    .actions { display: flex; gap: 10px; margin-top: 18px; }
+    .actions button {
+      flex: 1;
+      padding: 12px;
+      font: inherit;
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+    }
+    .actions .primary { background: var(--text); color: var(--card); border-color: var(--text); }
+    #status { margin: 12px 0 0; font-size: 14px; color: var(--muted); min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">
+      <img src="logo.png" alt="Rime logo">
+      <span>Rime</span>
+    </a>
+
+    <button class="add-btn" id="openUpload" type="button" aria-label="อัปโหลดวิดีโอ">
+      <svg viewBox="0 0 1080 1080" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="540" cy="540" r="506" stroke-width="38"/>
+        <path d="M540 196V884M196 540H884" stroke-width="32"/>
+      </svg>
+    </button>
+  </header>
+
+  <dialog id="uploadDialog">
+    <div class="dlg-head">
+      <h2>อัปโหลดวิดีโอ</h2>
+      <button class="close-btn" id="closeUpload" type="button" aria-label="ปิด">&times;</button>
+    </div>
+
+    <form id="uploadForm">
+      <label class="file-drop" for="videoFile">
+        <span id="fileName">แตะเพื่อเลือกไฟล์วิดีโอ</span>
+        <small id="fileSize"></small>
+        <input type="file" id="videoFile" accept="video/*">
+      </label>
+
+      <label class="field-label" for="clipTitle">ชื่อคลิป</label>
+      <input type="text" id="clipTitle" maxlength="100" placeholder="ใส่ชื่อคลิป">
+
+      <label class="field-label" for="clipDesc">คำอธิบาย</label>
+      <textarea id="clipDesc" maxlength="2000" placeholder="เล่าเกี่ยวกับคลิปนี้"></textarea>
+
+      <p id="status"></p>
+
+      <div class="actions">
+        <button type="button" id="cancelUpload">ยกเลิก</button>
+        <button type="submit" class="primary">อัปโหลด</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const dialog = document.getElementById('uploadDialog');
+    const form = document.getElementById('uploadForm');
+    const fileInput = document.getElementById('videoFile');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    const statusEl = document.getElementById('status');
+
+    function resetForm() {
+      form.reset();
+      fileName.textContent = 'แตะเพื่อเลือกไฟล์วิดีโอ';
+      fileSize.textContent = '';
+      statusEl.textContent = '';
+    }
+
+    document.getElementById('openUpload').addEventListener('click', () => dialog.showModal());
+    document.getElementById('closeUpload').addEventListener('click', () => dialog.close());
+    document.getElementById('cancelUpload').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', resetForm);
+
+    // กดพื้นที่มืดนอกกล่องเพื่อปิด
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files[0];
+      if (!f) { resetForm(); return; }
+      fileName.textContent = f.name;
+      fileSize.textContent = (f.size / (1024 * 1024)).toFixed(1) + ' MB';
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = fileInput.files[0];
+      const title = document.getElementById('clipTitle').value.trim();
+      if (!f) { statusEl.textContent = 'กรุณาเลือกไฟล์วิดีโอ'; return; }
+      if (!title) { statusEl.textContent = 'กรุณาใส่ชื่อคลิป'; return; }
+
+      // TODO: ส่งไฟล์ไปเก็บที่ระบบหลังบ้าน (ยังไม่ได้เชื่อมต่อ)
+      statusEl.textContent = 'ยังไม่ได้เชื่อมต่อระบบเก็บไฟล์ ตอนนี้เป็นเพียงหน้าตาของฟอร์ม';
+    });
+  </script>
+</body>
+</html>
