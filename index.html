@@ -203,22 +203,23 @@
       border: 1px solid var(--border);
       border-radius: 18px;
     }
-    /* แถวบน: ชื่อคลิปซ้าย | ไลค์-ดิสไลค์กลาง | แชร์ขวา */
-    .watch-head {
-      display: grid;
-      grid-template-columns: 1fr auto 1fr;
-      align-items: center;
-      gap: 12px;
-    }
+    /* บรรทัด 1: ชื่อคลิป  |  บรรทัด 2: ไลค์ ดิสไลค์ (ซ้าย) และแชร์ (ขวา) */
+    .watch-head { display: flex; flex-direction: column; gap: 14px; }
     .watch-head h1 {
       margin: 0;
       font-size: 20px;
       line-height: 1.4;
       word-break: break-word;
-      justify-self: start;
+    }
+    .action-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
     }
     .reactions { display: flex; gap: 18px; }
-    .share-wrap { justify-self: end; }
+    .react-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .react-count { font-size: 12px; line-height: 1; color: var(--muted); min-width: 20px; text-align: center; }
     .circle-btn {
       width: 42px; height: 42px;
       padding: 0;
@@ -249,11 +250,66 @@
       word-break: break-word;
       line-height: 1.6;
     }
-    @media (max-width: 800px) {
-      .watch-head { grid-template-columns: 1fr auto; }
-      .watch-head h1 { grid-column: 1 / -1; }
-      .reactions { justify-self: start; }
+    /* ---- ความคิดเห็น ---- */
+    .comments-box {
+      margin-top: 24px;
+      padding: 20px;
+      background: var(--vcard);
+      border: 1px solid var(--border);
+      border-radius: 18px;
     }
+    .comments-box h2 { margin: 0 0 14px; font-size: 18px; }
+    .c-form { display: grid; gap: 10px; margin-bottom: 18px; }
+    .c-form textarea { min-height: 76px; }
+    .c-form button {
+      justify-self: end;
+      padding: 10px 22px;
+      font: inherit;
+      font-weight: 600;
+      border-radius: 10px;
+      border: 1px solid var(--text);
+      background: var(--text);
+      color: var(--card);
+      cursor: pointer;
+    }
+    .c-form button:disabled { opacity: 0.5; cursor: default; }
+    .c-msg { margin: 0; font-size: 13px; color: var(--muted); min-height: 1em; }
+    .c-item { padding: 12px 0; border-top: 1px solid var(--border); }
+    .c-meta { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+    .c-meta b { color: var(--text); margin-right: 8px; }
+    .c-body { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
+
+    /* ---- ช่องค้นหา ---- */
+    .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+    .search-bar input {
+      flex: 1;
+      min-width: 0;
+      height: 46px;
+      box-sizing: border-box;
+      padding: 0 14px;
+      font: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--vcard);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .search-bar button {
+      width: 46px; height: 46px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+      background: var(--vcard);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .search-bar button svg { width: 22px; height: 22px; }
+    .search-info { margin: 0 0 12px; font-size: 14px; color: var(--muted); min-height: 1em; }
 
     .toast {
       position: fixed;
@@ -285,6 +341,14 @@
 
   <main>
     <section id="homeView">
+      <form class="search-bar" id="searchForm" role="search">
+        <input type="search" id="searchInput" maxlength="100" autocomplete="off"
+               placeholder="ค้นหาจากชื่อคลิปหรือคำบรรยาย" aria-label="ค้นหา">
+        <button type="submit" aria-label="ค้นหา">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        </button>
+      </form>
+      <p id="searchInfo" class="search-info"></p>
       <div id="videoList" class="video-grid"></div>
       <p id="listMsg" class="list-msg"></p>
     </section>
@@ -423,20 +487,38 @@
     const homeView = document.getElementById('homeView');
     const watchView = document.getElementById('watchView');
     let listLoaded = false;
+    let currentQuery = '';
+    let reqSeq = 0;
+    const searchForm = document.getElementById('searchForm');
+    const searchInput = document.getElementById('searchInput');
+    const searchInfo = document.getElementById('searchInfo');
 
     function videoUrl(path) {
       return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
     }
 
+    // สร้างเงื่อนไขค้นหาจากชื่อคลิปหรือคำบรรยาย (ไม่สนตัวพิมพ์เล็กใหญ่)
+    function searchFilter(q) {
+      // ใส่ \ หน้า % _ \ ให้ถือเป็นตัวอักษรธรรมดา แล้วครอบด้วยเครื่องหมายคำพูดตามกติกาของ filter
+      const lit = q.replace(/[\\%_]/g, (m) => '\\' + m);
+      const quoted = '"%' + lit.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '%"';
+      return 'title.ilike.' + quoted + ',description.ilike.' + quoted;
+    }
+
     async function loadVideos() {
       if (!sb) { listMsg.textContent = 'ยังไม่ได้ตั้งค่า Supabase'; return; }
+      const seq = ++reqSeq;
       listMsg.textContent = 'กำลังโหลด...';
 
-      const { data, error } = await sb
+      let query = sb
         .from(TABLE)
         .select('id, title, video_path, created_at')
         .order('created_at', { ascending: false })
         .limit(50);
+      if (currentQuery) query = query.or(searchFilter(currentQuery));
+
+      const { data, error } = await query;
+      if (seq !== reqSeq) return;   // มีการค้นหาใหม่แซงหน้า ทิ้งผลเก่า
 
       if (error) {
         console.error(error);
@@ -446,11 +528,18 @@
 
       listLoaded = true;
       listEl.innerHTML = '';
+      searchInfo.textContent = '';
+
       if (!data || data.length === 0) {
-        listMsg.textContent = 'ยังไม่มีคลิป กดปุ่มบวกด้านบนเพื่ออัปโหลด';
+        listMsg.textContent = currentQuery
+          ? 'ไม่พบคลิปที่ตรงกับ "' + currentQuery + '"'
+          : 'ยังไม่มีคลิป กดปุ่มบวกด้านบนเพื่ออัปโหลด';
         return;
       }
       listMsg.textContent = '';
+      if (currentQuery) {
+        searchInfo.textContent = 'ผลการค้นหา "' + currentQuery + '" ' + data.length + ' คลิป';
+      }
 
       data.forEach((row) => {
         const card = document.createElement('a');
@@ -493,14 +582,28 @@
       return b;
     }
 
-    function getReact(id) {
-      try { return localStorage.getItem('rime-react-' + id); } catch (e) { return null; }
-    }
-    function setReact(id, kind) {
+    // รหัสผู้โหวตแบบไม่ระบุตัวตน สร้างครั้งเดียวแล้วจำไว้ในเบราว์เซอร์
+    let memVoter = null;
+    function voterId() {
       try {
-        if (kind) localStorage.setItem('rime-react-' + id, kind);
-        else localStorage.removeItem('rime-react-' + id);
-      } catch (e) { /* เบราว์เซอร์ไม่ให้เก็บค่า ก็ข้ามไป */ }
+        let v = localStorage.getItem('rime-voter');
+        if (!v) { v = crypto.randomUUID(); localStorage.setItem('rime-voter', v); }
+        return v;
+      } catch (e) {
+        if (!memVoter) memVoter = crypto.randomUUID();
+        return memVoter;
+      }
+    }
+
+    // kind: null = อ่านยอดอย่างเดียว | 'like' / 'dislike' = กด | 'none' = ยกเลิก
+    async function callReact(videoId, kind) {
+      const { data, error } = await sb.rpc('react', {
+        p_video: videoId,
+        p_voter: voterId(),
+        p_kind: kind
+      });
+      if (error) throw error;
+      return data;   // { likes, dislikes, mine }
     }
 
     let toastTimer;
@@ -531,6 +634,113 @@
         if (err && err.name === 'AbortError') return;          // ผู้ใช้ปิดเมนูแชร์เอง
         window.prompt('คัดลอกลิงก์นี้', url);
       }
+    }
+
+    // ===== ความคิดเห็น =====
+    function buildComments(videoId) {
+      const box = document.createElement('section');
+      box.className = 'comments-box';
+
+      const title = document.createElement('h2');
+      title.textContent = 'ความคิดเห็น';
+
+      const form = document.createElement('form');
+      form.className = 'c-form';
+
+      const nameIn = document.createElement('input');
+      nameIn.type = 'text';
+      nameIn.maxLength = 50;
+      nameIn.placeholder = 'ชื่อที่ใช้แสดง (เว้นว่างได้)';
+      try { nameIn.value = localStorage.getItem('rime-author') || ''; } catch (e) {}
+
+      const bodyIn = document.createElement('textarea');
+      bodyIn.maxLength = 1000;
+      bodyIn.placeholder = 'เขียนความคิดเห็น...';
+
+      const msg = document.createElement('p');
+      msg.className = 'c-msg';
+
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'submit';
+      sendBtn.textContent = 'ส่งความคิดเห็น';
+
+      form.append(nameIn, bodyIn, msg, sendBtn);
+
+      const list = document.createElement('div');
+      box.append(title, form, list);
+
+      async function load() {
+        const { data, error, count } = await sb
+          .from('comments')
+          .select('id, author, body, created_at', { count: 'exact' })
+          .eq('video_id', videoId)
+          .order('created_at', { ascending: false })
+          .limit(100);
+
+        if (error) {
+          console.error(error);
+          list.textContent = 'โหลดความคิดเห็นไม่สำเร็จ: ' + error.message;
+          return;
+        }
+
+        title.textContent = 'ความคิดเห็น (' + (count != null ? count : data.length) + ')';
+        list.innerHTML = '';
+
+        if (!data.length) {
+          const p = document.createElement('p');
+          p.className = 'c-msg';
+          p.textContent = 'ยังไม่มีความคิดเห็น เป็นคนแรกเลย';
+          list.append(p);
+          return;
+        }
+
+        data.forEach((c) => {
+          const item = document.createElement('div');
+          item.className = 'c-item';
+
+          const meta = document.createElement('p');
+          meta.className = 'c-meta';
+          const who = document.createElement('b');
+          who.textContent = c.author;
+          const when = document.createElement('span');
+          when.textContent = new Date(c.created_at).toLocaleString('th-TH', {
+            dateStyle: 'medium', timeStyle: 'short'
+          });
+          meta.append(who, when);
+
+          const body = document.createElement('p');
+          body.className = 'c-body';
+          body.textContent = c.body;   // textContent กันโค้ดแปลกปลอมในความคิดเห็น
+
+          item.append(meta, body);
+          list.append(item);
+        });
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = bodyIn.value.trim();
+        const author = nameIn.value.trim() || 'ไม่ระบุชื่อ';
+        if (!body) { msg.textContent = 'กรุณาพิมพ์ความคิดเห็น'; return; }
+
+        sendBtn.disabled = true;
+        msg.textContent = 'กำลังส่ง...';
+        const { error } = await sb.from('comments').insert({ video_id: videoId, author: author, body: body });
+        sendBtn.disabled = false;
+
+        if (error) {
+          console.error(error);
+          msg.textContent = 'ส่งไม่สำเร็จ: ' + error.message;
+          return;
+        }
+        try { localStorage.setItem('rime-author', nameIn.value.trim()); } catch (e) {}
+        bodyIn.value = '';
+        msg.textContent = '';
+        load();
+      });
+
+      load();
+      return box;
     }
 
     // ===== หน้าดูวิดีโอ =====
@@ -567,42 +777,68 @@
       const info = document.createElement('div');
       info.className = 'watch-info';
 
-      // ----- แถวบน: ชื่อ | ไลค์-ดิสไลค์ | แชร์ -----
+      // ----- บรรทัด 1: ชื่อคลิป -----
       const head = document.createElement('div');
       head.className = 'watch-head';
 
       const h = document.createElement('h1');
       h.textContent = data.title;
 
+      // ----- บรรทัด 2: ไลค์ ดิสไลค์ (ซ้าย) และแชร์ (ขวา) -----
+      const actionRow = document.createElement('div');
+      actionRow.className = 'action-row';
+
       const reactions = document.createElement('div');
       reactions.className = 'reactions';
+
       const likeBtn = makeBtn('ถูกใจ', ICONS.like);
       const dislikeBtn = makeBtn('ไม่ถูกใจ', ICONS.dislike);
-      reactions.append(likeBtn, dislikeBtn);
+      const likeCount = document.createElement('span');
+      const dislikeCount = document.createElement('span');
+      likeCount.className = dislikeCount.className = 'react-count';
+      likeCount.textContent = dislikeCount.textContent = '0';
 
-      const shareWrap = document.createElement('div');
-      shareWrap.className = 'share-wrap';
+      const likeItem = document.createElement('div');
+      likeItem.className = 'react-item';
+      likeItem.append(likeBtn, likeCount);
+      const dislikeItem = document.createElement('div');
+      dislikeItem.className = 'react-item';
+      dislikeItem.append(dislikeBtn, dislikeCount);
+      reactions.append(likeItem, dislikeItem);
+
       const shareBtn = makeBtn('แชร์', ICONS.share);
       shareBtn.addEventListener('click', () => shareClip(data.title));
-      shareWrap.append(shareBtn);
 
-      // สถานะไลค์/ดิสไลค์ (จำไว้ในเบราว์เซอร์ของผู้ใช้เอง)
-      function paintReact() {
-        const cur = getReact(data.id);
-        likeBtn.classList.toggle('active', cur === 'like');
-        dislikeBtn.classList.toggle('active', cur === 'dislike');
-        likeBtn.setAttribute('aria-pressed', cur === 'like');
-        dislikeBtn.setAttribute('aria-pressed', cur === 'dislike');
+      actionRow.append(reactions, shareBtn);
+      head.append(h, actionRow);
+
+      // ยอดไลค์/ดิสไลค์ เก็บที่ Supabase ผ่านฟังก์ชัน react
+      let mine = null;
+      let busy = false;
+      function paint(r) {
+        mine = r.mine;
+        likeCount.textContent = r.likes;
+        dislikeCount.textContent = r.dislikes;
+        likeBtn.classList.toggle('active', mine === 'like');
+        dislikeBtn.classList.toggle('active', mine === 'dislike');
+        likeBtn.setAttribute('aria-pressed', mine === 'like');
+        dislikeBtn.setAttribute('aria-pressed', mine === 'dislike');
       }
-      function toggleReact(kind) {
-        setReact(data.id, getReact(data.id) === kind ? null : kind);
-        paintReact();
+      async function toggleReact(kind) {
+        if (busy) return;
+        busy = true;
+        try {
+          paint(await callReact(data.id, mine === kind ? 'none' : kind));
+        } catch (err) {
+          console.error(err);
+          toast('บันทึกไม่สำเร็จ: ' + (err.message || 'เกิดข้อผิดพลาด'));
+        } finally {
+          busy = false;
+        }
       }
       likeBtn.addEventListener('click', () => toggleReact('like'));
       dislikeBtn.addEventListener('click', () => toggleReact('dislike'));
-      paintReact();
-
-      head.append(h, reactions, shareWrap);
+      callReact(data.id, null).then(paint).catch((err) => console.error(err));
 
       // ----- กรอบเทา: วันที่ + คำบรรยาย -----
       const detail = document.createElement('div');
@@ -623,7 +859,7 @@
       }
 
       info.append(head, detail);
-      watchView.append(v, info);
+      watchView.append(v, info, buildComments(data.id));
       document.title = data.title + ' - Rime';
     }
 
@@ -642,11 +878,38 @@
 
     window.addEventListener('hashchange', route);
 
-    // กดโลโก้ = กลับหน้าหลัก
+    // ===== ค้นหา =====
+    let searchTimer;
+    function runSearch() {
+      const q = searchInput.value.trim();
+      if (q === currentQuery) return;
+      currentQuery = q;
+      loadVideos();
+    }
+    searchInput.addEventListener('input', () => {   // พิมพ์แล้วรอสักครู่ค่อยค้นหา
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(runSearch, 400);
+    });
+    searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      runSearch();
+    });
+
+    // กดโลโก้ = กลับหน้าหลัก (และล้างคำค้นหา)
     document.getElementById('brandLink').addEventListener('click', (e) => {
       e.preventDefault();
-      if (location.hash) { location.hash = ''; }
-      else { window.scrollTo(0, 0); }
+      const hadQuery = currentQuery !== '';
+      clearTimeout(searchTimer);
+      searchInput.value = '';
+      currentQuery = '';
+      if (location.hash) {
+        if (hadQuery) listLoaded = false;   // showHome จะโหลดรายการใหม่ให้
+        location.hash = '';
+      } else {
+        if (hadQuery) loadVideos();
+        window.scrollTo(0, 0);
+      }
     });
 
     route();
