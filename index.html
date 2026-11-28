@@ -132,7 +132,8 @@
     .actions .primary { background: var(--text); color: var(--card); border-color: var(--text); }
     #status { margin: 12px 0 0; font-size: 14px; color: var(--muted); min-height: 1.2em; }
 
-    main { padding: 16px; max-width: 1280px; margin: 0 auto; }
+    main { padding: 16px 0; }
+    #homeView { max-width: 1280px; margin: 0 auto; padding: 0 16px; }
     .hidden { display: none !important; }
 
     /* ---- หน้าหลัก: การ์ดคลิป ---- */
@@ -179,7 +180,15 @@
     .list-msg { text-align: center; color: var(--muted); padding: 40px 0; }
 
     /* ---- หน้าดูวิดีโอ ---- */
-    .watch-box { max-width: 1100px; }
+    /* ตำแหน่งหน้าดูวิดีโอ: วัดจากขอบซ้ายของจอ (ปรับค่าได้ตรงนี้) */
+    .watch-box {
+      margin-left: 5vw;     /* ระยะห่างจากขอบซ้าย */
+      width: 66vw;          /* ความกว้างของวิดีโอและกรอบข้อมูล */
+      margin-top: 40px;     /* ระยะห่างจากแถบด้านบน */
+    }
+    @media (max-width: 800px) {   /* มือถือ/จอแคบ: เต็มความกว้าง เว้นขอบ 16px */
+      .watch-box { margin: 0 16px; width: auto; }
+    }
     .watch-box video {
       display: block;
       width: 100%;
@@ -188,7 +197,7 @@
       border-radius: 14px;
     }
     .watch-info {
-      margin-top: 14px;
+      margin-top: 24px;
       padding: 18px;
       background: var(--vcard);
       border: 1px solid var(--border);
