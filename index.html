@@ -132,26 +132,44 @@
     .actions .primary { background: var(--text); color: var(--card); border-color: var(--text); }
     #status { margin: 12px 0 0; font-size: 14px; color: var(--muted); min-height: 1.2em; }
 
-    main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+    main { padding: 16px; max-width: 1280px; margin: 0 auto; }
+    .hidden { display: none !important; }
+
+    /* ---- หน้าหลัก: การ์ดคลิป ---- */
     .video-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
       gap: 16px;
     }
-    .video-card {
+    a.video-card {
+      display: block;
       background: var(--vcard);
       border: 1px solid var(--border);
       border-radius: 14px;
       overflow: hidden;
+      color: inherit;
+      text-decoration: none;
+      -webkit-tap-highlight-color: transparent;
     }
-    .video-card video {
+    .thumb { position: relative; background: #000; }
+    .thumb video {
       display: block;
       width: 100%;
       aspect-ratio: 16 / 9;
-      background: #000;
-      object-fit: contain;
+      object-fit: cover;
+      pointer-events: none;   /* ให้ทั้งการ์ดเป็นลิงก์ ไม่ใช่ตัวเล่น */
     }
-    .video-card h3 {
+    .thumb::after {           /* ไอคอนเล่นเล็ก ๆ บอกว่าเป็นวิดีโอ */
+      content: "";
+      position: absolute;
+      right: 10px; bottom: 10px;
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.6)
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9 6.5v11l9-5.5z'/%3E%3C/svg%3E")
+        center / 60% no-repeat;
+    }
+    a.video-card h3 {
       margin: 0;
       padding: 12px 14px;
       font-size: 16px;
@@ -159,11 +177,31 @@
       word-break: break-word;
     }
     .list-msg { text-align: center; color: var(--muted); padding: 40px 0; }
+
+    /* ---- หน้าดูวิดีโอ ---- */
+    .watch-box { max-width: 1100px; }
+    .watch-box video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 14px;
+    }
+    .watch-info {
+      margin-top: 14px;
+      padding: 18px;
+      background: var(--vcard);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+    }
+    .watch-info h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.4; word-break: break-word; }
+    .watch-info .meta { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+    .watch-info .desc { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
   </style>
 </head>
 <body>
   <header>
-    <a class="brand" href="/">
+    <a class="brand" href="#" id="brandLink">
       <img src="logo.png" alt="Rime logo">
       <span>Rime</span>
     </a>
@@ -177,8 +215,11 @@
   </header>
 
   <main>
-    <div id="videoList" class="video-grid"></div>
-    <p id="listMsg" class="list-msg"></p>
+    <section id="homeView">
+      <div id="videoList" class="video-grid"></div>
+      <p id="listMsg" class="list-msg"></p>
+    </section>
+    <section id="watchView" class="watch-box hidden"></section>
   </main>
 
   <dialog id="uploadDialog">
@@ -310,6 +351,13 @@
     // ===== ดึงรายการคลิปจาก Supabase มาแสดงบนหน้าหลัก =====
     const listEl = document.getElementById('videoList');
     const listMsg = document.getElementById('listMsg');
+    const homeView = document.getElementById('homeView');
+    const watchView = document.getElementById('watchView');
+    let listLoaded = false;
+
+    function videoUrl(path) {
+      return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    }
 
     async function loadVideos() {
       if (!sb) { listMsg.textContent = 'ยังไม่ได้ตั้งค่า Supabase'; return; }
@@ -327,6 +375,7 @@
         return;
       }
 
+      listLoaded = true;
       listEl.innerHTML = '';
       if (!data || data.length === 0) {
         listMsg.textContent = 'ยังไม่มีคลิป กดปุ่มบวกด้านบนเพื่ออัปโหลด';
@@ -335,26 +384,107 @@
       listMsg.textContent = '';
 
       data.forEach((row) => {
-        const url = sb.storage.from(BUCKET).getPublicUrl(row.video_path).data.publicUrl;
-
-        const card = document.createElement('div');
+        const card = document.createElement('a');
         card.className = 'video-card';
+        card.href = '#watch-' + row.id;
 
+        const thumb = document.createElement('div');
+        thumb.className = 'thumb';
+
+        // วิดีโอที่ไม่มีปุ่มควบคุม แสดงเฟรมแรกเป็นภาพนิ่ง
         const v = document.createElement('video');
-        v.src = url + '#t=0.001';   // แสดงเฟรมแรกเป็นภาพตัวอย่าง
-        v.controls = true;
+        v.src = videoUrl(row.video_path) + '#t=0.001';
         v.preload = 'metadata';
+        v.muted = true;
         v.playsInline = true;
+        thumb.append(v);
 
         const h = document.createElement('h3');
-        h.textContent = row.title;  // ใช้ textContent กันโค้ดแปลกปลอมในชื่อคลิป
+        h.textContent = row.title;   // textContent กันโค้ดแปลกปลอมในชื่อคลิป
 
-        card.append(v, h);
+        card.append(thumb, h);
         listEl.append(card);
       });
     }
 
-    loadVideos();
+    // ===== หน้าดูวิดีโอ =====
+    async function showWatch(id) {
+      homeView.classList.add('hidden');
+      watchView.classList.remove('hidden');
+      watchView.innerHTML = '<p class="list-msg">กำลังโหลด...</p>';
+      window.scrollTo(0, 0);
+
+      if (!sb) { watchView.innerHTML = '<p class="list-msg">ยังไม่ได้ตั้งค่า Supabase</p>'; return; }
+
+      const { data, error } = await sb
+        .from(TABLE)
+        .select('id, title, description, video_path, created_at')
+        .eq('id', id)
+        .maybeSingle();
+
+      // ผู้ใช้อาจกดกลับหน้าหลักระหว่างรอโหลด
+      if (location.hash !== '#watch-' + id) return;
+
+      if (error || !data) {
+        watchView.innerHTML = '<p class="list-msg">ไม่พบคลิปนี้</p>';
+        return;
+      }
+
+      watchView.innerHTML = '';
+
+      const v = document.createElement('video');
+      v.src = videoUrl(data.video_path);
+      v.controls = true;
+      v.autoplay = true;
+      v.playsInline = true;
+
+      const info = document.createElement('div');
+      info.className = 'watch-info';
+
+      const h = document.createElement('h1');
+      h.textContent = data.title;
+
+      const meta = document.createElement('p');
+      meta.className = 'meta';
+      meta.textContent = new Date(data.created_at).toLocaleDateString('th-TH', {
+        year: 'numeric', month: 'long', day: 'numeric'
+      });
+
+      info.append(h, meta);
+      if (data.description) {
+        const d = document.createElement('p');
+        d.className = 'desc';
+        d.textContent = data.description;
+        info.append(d);
+      }
+
+      watchView.append(v, info);
+      document.title = data.title + ' - Rime';
+    }
+
+    function showHome() {
+      watchView.classList.add('hidden');
+      watchView.innerHTML = '';      // ล้างตัวเล่น เพื่อหยุดวิดีโอ
+      homeView.classList.remove('hidden');
+      document.title = 'Rime';
+      if (!listLoaded) loadVideos();
+    }
+
+    function route() {
+      const m = location.hash.match(/^#watch-([0-9a-fA-F-]+)$/);
+      if (m) showWatch(m[1]); else showHome();
+    }
+
+    window.addEventListener('hashchange', route);
+
+    // กดโลโก้ = กลับหน้าหลัก
+    document.getElementById('brandLink').addEventListener('click', (e) => {
+      e.preventDefault();
+      if (location.hash) { location.hash = ''; }
+      else { window.scrollTo(0, 0); }
+    });
+
+    route();
   </script>
 </body>
 </html>
