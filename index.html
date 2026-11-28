@@ -42,11 +42,14 @@
       z-index: 10;
       height: 8vh;
       background: var(--header);
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr minmax(0, 560px) 1fr;
       align-items: center;
+      column-gap: 12px;
       padding: 0 16px;
     }
     .brand {
+      justify-self: start;
       display: inline-flex;
       align-items: center;
       gap: 10px;
@@ -60,7 +63,7 @@
     .brand span { font-size: 28px; font-weight: 700; letter-spacing: 0.5px; }
 
     .add-btn {
-      margin-left: auto;
+      justify-self: end;
       width: 52px;
       height: 52px;
       padding: 0;
@@ -279,36 +282,46 @@
     .c-meta b { color: var(--text); margin-right: 8px; }
     .c-body { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
 
-    /* ---- ช่องค้นหา ---- */
-    .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+    /* ---- ช่องค้นหา (อยู่กึ่งกลางแถบด้านบน) ---- */
+    .search-bar { display: flex; gap: 8px; width: 100%; margin: 0; }
     .search-bar input {
       flex: 1;
       min-width: 0;
-      height: 46px;
+      height: 40px;
       box-sizing: border-box;
-      padding: 0 14px;
+      padding: 0 16px;
       font: inherit;
       font-size: 16px;
       color: var(--text);
-      background: var(--vcard);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 20px;
       -webkit-appearance: none;
       appearance: none;
     }
     .search-bar button {
-      width: 46px; height: 46px;
+      flex: none;
+      width: 40px; height: 40px;
       padding: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       color: var(--text);
-      background: var(--vcard);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 50%;
       cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
     }
-    .search-bar button svg { width: 22px; height: 22px; }
+    .search-bar button svg { width: 20px; height: 20px; }
+    @media (max-width: 700px) {      /* มือถือ/จอแคบ: ช่องค้นหากินที่ว่างระหว่างโลโก้กับปุ่มบวก */
+      header { grid-template-columns: auto 1fr auto; }
+      .brand { padding: 8px 6px; gap: 8px; }
+      .brand span { font-size: 22px; }
+    }
+    @media (max-width: 480px) {      /* จอเล็กมาก: ซ่อนปุ่มแว่นขยาย ใช้ปุ่ม Enter บนคีย์บอร์ดแทน */
+      .search-bar button { display: none; }
+    }
     .search-info { margin: 0 0 12px; font-size: 14px; color: var(--muted); min-height: 1em; }
 
     .toast {
@@ -331,6 +344,14 @@
       <span>Rime</span>
     </a>
 
+    <form class="search-bar" id="searchForm" role="search">
+      <input type="search" id="searchInput" maxlength="100" autocomplete="off"
+             placeholder="ค้นหาจากชื่อคลิปหรือคำบรรยาย" aria-label="ค้นหา">
+      <button type="submit" aria-label="ค้นหา">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      </button>
+    </form>
+
     <button class="add-btn" id="openUpload" type="button" aria-label="อัปโหลดวิดีโอ">
       <svg viewBox="0 0 1080 1080" fill="none" stroke="currentColor" aria-hidden="true">
         <circle cx="540" cy="540" r="506" stroke-width="38"/>
@@ -341,13 +362,6 @@
 
   <main>
     <section id="homeView">
-      <form class="search-bar" id="searchForm" role="search">
-        <input type="search" id="searchInput" maxlength="100" autocomplete="off"
-               placeholder="ค้นหาจากชื่อคลิปหรือคำบรรยาย" aria-label="ค้นหา">
-        <button type="submit" aria-label="ค้นหา">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        </button>
-      </form>
       <p id="searchInfo" class="search-info"></p>
       <div id="videoList" class="video-grid"></div>
       <p id="listMsg" class="list-msg"></p>
@@ -882,9 +896,15 @@
     let searchTimer;
     function runSearch() {
       const q = searchInput.value.trim();
-      if (q === currentQuery) return;
+      const onWatch = location.hash !== '';      // ค้นหาตอนอยู่หน้าดูวิดีโอ = กลับหน้าหลักแล้วแสดงผล
+      if (q === currentQuery && !onWatch) return;
       currentQuery = q;
-      loadVideos();
+      if (onWatch) {
+        listLoaded = false;                       // showHome จะโหลดรายการตามคำค้นหาใหม่ให้
+        location.hash = '';
+      } else {
+        loadVideos();
+      }
     }
     searchInput.addEventListener('input', () => {   // พิมพ์แล้วรอสักครู่ค่อยค้นหา
       clearTimeout(searchTimer);
