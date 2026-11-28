@@ -198,14 +198,74 @@
     }
     .watch-info {
       margin-top: 24px;
-      padding: 18px;
+      padding: 20px;
       background: var(--vcard);
       border: 1px solid var(--border);
       border-radius: 18px;
     }
-    .watch-info h1 { margin: 0 0 6px; font-size: 22px; line-height: 1.4; word-break: break-word; }
-    .watch-info .meta { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
-    .watch-info .desc { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
+    /* แถวบน: ชื่อคลิปซ้าย | ไลค์-ดิสไลค์กลาง | แชร์ขวา */
+    .watch-head {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+    }
+    .watch-head h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.4;
+      word-break: break-word;
+      justify-self: start;
+    }
+    .reactions { display: flex; gap: 18px; }
+    .share-wrap { justify-self: end; }
+    .circle-btn {
+      width: 42px; height: 42px;
+      padding: 0;
+      border: none;
+      border-radius: 50%;
+      background: var(--bg);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .circle-btn svg { width: 22px; height: 22px; display: block; }
+    .circle-btn.active { background: var(--text); color: var(--card); }
+
+    /* กรอบเทาด้านล่าง: วันที่ + คำบรรยาย */
+    .watch-detail {
+      margin-top: 18px;
+      padding: 16px 18px;
+      background: var(--bg);
+      border-radius: 14px;
+    }
+    .watch-detail .date { margin: 0; font-size: 14px; color: var(--muted); }
+    .watch-detail .desc {
+      margin: 14px 0 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.6;
+    }
+    @media (max-width: 800px) {
+      .watch-head { grid-template-columns: 1fr auto; }
+      .watch-head h1 { grid-column: 1 / -1; }
+      .reactions { justify-self: start; }
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%; bottom: 28px;
+      transform: translateX(-50%);
+      padding: 10px 18px;
+      background: var(--text);
+      color: var(--card);
+      border-radius: 999px;
+      font-size: 14px;
+      z-index: 50;
+    }
   </style>
 </head>
 <body>
@@ -416,6 +476,63 @@
       });
     }
 
+    // ===== ปุ่มบนหน้าดูวิดีโอ =====
+    const ICONS = {
+      like: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>',
+      dislike: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"/></svg>',
+      share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></svg>'
+    };
+
+    function makeBtn(label, svg) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'circle-btn';
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      b.innerHTML = svg;   // svg เป็นค่าคงที่ในโค้ดเรา ไม่ใช่ข้อมูลจากผู้ใช้
+      return b;
+    }
+
+    function getReact(id) {
+      try { return localStorage.getItem('rime-react-' + id); } catch (e) { return null; }
+    }
+    function setReact(id, kind) {
+      try {
+        if (kind) localStorage.setItem('rime-react-' + id, kind);
+        else localStorage.removeItem('rime-react-' + id);
+      } catch (e) { /* เบราว์เซอร์ไม่ให้เก็บค่า ก็ข้ามไป */ }
+    }
+
+    let toastTimer;
+    function toast(msg) {
+      let t = document.getElementById('toast');
+      if (!t) {
+        t = document.createElement('div');
+        t.id = 'toast';
+        t.className = 'toast';
+        document.body.append(t);
+      }
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add('hidden'), 2000);
+    }
+
+    async function shareClip(title) {
+      const url = location.href;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: title, url: url });   // เมนูแชร์ของมือถือ
+          return;
+        }
+        await navigator.clipboard.writeText(url);
+        toast('คัดลอกลิงก์แล้ว');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;          // ผู้ใช้ปิดเมนูแชร์เอง
+        window.prompt('คัดลอกลิงก์นี้', url);
+      }
+    }
+
     // ===== หน้าดูวิดีโอ =====
     async function showWatch(id) {
       homeView.classList.add('hidden');
@@ -450,23 +567,62 @@
       const info = document.createElement('div');
       info.className = 'watch-info';
 
+      // ----- แถวบน: ชื่อ | ไลค์-ดิสไลค์ | แชร์ -----
+      const head = document.createElement('div');
+      head.className = 'watch-head';
+
       const h = document.createElement('h1');
       h.textContent = data.title;
 
-      const meta = document.createElement('p');
-      meta.className = 'meta';
-      meta.textContent = new Date(data.created_at).toLocaleDateString('th-TH', {
+      const reactions = document.createElement('div');
+      reactions.className = 'reactions';
+      const likeBtn = makeBtn('ถูกใจ', ICONS.like);
+      const dislikeBtn = makeBtn('ไม่ถูกใจ', ICONS.dislike);
+      reactions.append(likeBtn, dislikeBtn);
+
+      const shareWrap = document.createElement('div');
+      shareWrap.className = 'share-wrap';
+      const shareBtn = makeBtn('แชร์', ICONS.share);
+      shareBtn.addEventListener('click', () => shareClip(data.title));
+      shareWrap.append(shareBtn);
+
+      // สถานะไลค์/ดิสไลค์ (จำไว้ในเบราว์เซอร์ของผู้ใช้เอง)
+      function paintReact() {
+        const cur = getReact(data.id);
+        likeBtn.classList.toggle('active', cur === 'like');
+        dislikeBtn.classList.toggle('active', cur === 'dislike');
+        likeBtn.setAttribute('aria-pressed', cur === 'like');
+        dislikeBtn.setAttribute('aria-pressed', cur === 'dislike');
+      }
+      function toggleReact(kind) {
+        setReact(data.id, getReact(data.id) === kind ? null : kind);
+        paintReact();
+      }
+      likeBtn.addEventListener('click', () => toggleReact('like'));
+      dislikeBtn.addEventListener('click', () => toggleReact('dislike'));
+      paintReact();
+
+      head.append(h, reactions, shareWrap);
+
+      // ----- กรอบเทา: วันที่ + คำบรรยาย -----
+      const detail = document.createElement('div');
+      detail.className = 'watch-detail';
+
+      const dateEl = document.createElement('p');
+      dateEl.className = 'date';
+      dateEl.textContent = new Date(data.created_at).toLocaleDateString('th-TH', {
         year: 'numeric', month: 'long', day: 'numeric'
       });
+      detail.append(dateEl);
 
-      info.append(h, meta);
       if (data.description) {
         const d = document.createElement('p');
         d.className = 'desc';
         d.textContent = data.description;
-        info.append(d);
+        detail.append(d);
       }
 
+      info.append(head, detail);
       watchView.append(v, info);
       document.title = data.title + ' - Rime';
     }
