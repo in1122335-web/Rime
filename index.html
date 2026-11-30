@@ -175,11 +175,12 @@
     }
     a.video-card h3 {
       margin: 0;
-      padding: 12px 14px;
+      padding: 12px 14px 4px;
       font-size: 16px;
       line-height: 1.4;
       word-break: break-word;
     }
+    .card-meta { margin: 0; padding: 0 14px 12px; font-size: 13px; color: var(--muted); }
     .list-msg { text-align: center; color: var(--muted); padding: 40px 0; }
 
     /* ---- หน้าดูวิดีโอ ---- */
@@ -526,7 +527,7 @@
 
       let query = sb
         .from(TABLE)
-        .select('id, title, video_path, created_at')
+        .select('id, title, video_path, created_at, view_count')
         .order('created_at', { ascending: false })
         .limit(50);
       if (currentQuery) query = query.or(searchFilter(currentQuery));
@@ -574,7 +575,11 @@
         const h = document.createElement('h3');
         h.textContent = row.title;   // textContent กันโค้ดแปลกปลอมในชื่อคลิป
 
-        card.append(thumb, h);
+        const meta = document.createElement('p');
+        meta.className = 'card-meta';
+        meta.textContent = fmtViews(row.view_count) + ' ครั้งที่ดู';
+
+        card.append(thumb, h, meta);
         listEl.append(card);
       });
     }
@@ -618,6 +623,18 @@
       });
       if (error) throw error;
       return data;   // { likes, dislikes, mine }
+    }
+
+    function fmtViews(n) {
+      n = Number(n) || 0;
+      try { return n.toLocaleString('th-TH'); } catch (e) { return String(n); }
+    }
+
+    // นับยอดเข้าชม: เซิร์ฟเวอร์นับ 1 ครั้งต่อผู้ชมต่อคลิป แล้วส่งยอดรวมล่าสุดกลับมา
+    async function callAddView(videoId) {
+      const { data, error } = await sb.rpc('add_view', { p_video: videoId, p_viewer: voterId() });
+      if (error) throw error;
+      return data;
     }
 
     let toastTimer;
@@ -768,7 +785,7 @@
 
       const { data, error } = await sb
         .from(TABLE)
-        .select('id, title, description, video_path, created_at')
+        .select('id, title, description, video_path, created_at, view_count')
         .eq('id', id)
         .maybeSingle();
 
@@ -858,12 +875,22 @@
       const detail = document.createElement('div');
       detail.className = 'watch-detail';
 
-      const dateEl = document.createElement('p');
-      dateEl.className = 'date';
-      dateEl.textContent = new Date(data.created_at).toLocaleDateString('th-TH', {
+      const dateStr = new Date(data.created_at).toLocaleDateString('th-TH', {
         year: 'numeric', month: 'long', day: 'numeric'
       });
+      const dateEl = document.createElement('p');
+      dateEl.className = 'date';
+      function showMeta(views) {
+        dateEl.textContent = fmtViews(views) + ' ครั้งที่ดู · ' + dateStr;
+      }
+      showMeta(data.view_count);
       detail.append(dateEl);
+
+      // นับยอดเข้าชมเมื่อวิดีโอเริ่มเล่นจริง (ไม่ใช่แค่เปิดหน้า)
+      v.addEventListener('play', async () => {
+        try { showMeta(await callAddView(data.id)); }
+        catch (err) { console.error(err); }
+      }, { once: true });
 
       if (data.description) {
         const d = document.createElement('p');
